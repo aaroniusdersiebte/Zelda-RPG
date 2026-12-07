@@ -38,3 +38,4 @@ GEMINI.md
 # Laufzeitdaten (T2) – regions.json bleibt versioniert
 data/run.json
 data/history.json
+data/settings.json

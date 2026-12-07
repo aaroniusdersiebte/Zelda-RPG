@@ -807,7 +807,7 @@
       }
       render();
       updateConquestPanel();
-      window.sfx?.regionConquered();
+      window.sfx?.conquered();
       // Flash conquered panel
       const panel = document.getElementById('conquest-panel');
       panel.classList.remove('conquered-flash');

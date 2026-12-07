@@ -6,6 +6,7 @@ const gameState = require('./gameState');
 const conquest = require('./conquest');
 const history = require('./history');
 const actionLog = require('./actionLog');
+const settings = require('./settings');
 const { UPGRADES } = require('./upgrades');
 
 function startServer(port) {
@@ -22,6 +23,7 @@ function startServer(port) {
     app.get('/overlay', (req, res) => res.sendFile(path.join(__dirname, '..', 'overlay', 'index.html')));
     app.use('/ui', express.static(path.join(__dirname, '..', 'ui')));
     app.use('/overlay', express.static(path.join(__dirname, '..', 'overlay')));
+    app.use('/shared', express.static(path.join(__dirname, '..', 'shared')));
 
     // Wire socket.io emitter to gameState
     // U6: jedes Event zusätzlich in den Aktions-Verlauf (mit aktuellen Zählern fürs UI)
@@ -48,6 +50,7 @@ function startServer(port) {
     io.on('connection', (socket) => {
       socket.emit('state:full', gameState.getPublicState());
       socket.emit('log:full', actionLog.list());
+      socket.emit('audio:settings', settings.getAudio());
       const summary = gameState.getSummaryShown();
       if (summary) socket.emit('run:summary', { ...summary, quiet: true });
     });
@@ -136,6 +139,15 @@ function startServer(port) {
     });
 
     // U6: Aktions-Verlauf
+    // T4: Lautstärke/Mute getrennt für Steuerfenster (ui) und Overlay
+    app.get('/api/audio', (req, res) => res.json(settings.getAudio()));
+    app.post('/api/audio/:target', (req, res) => {
+      const audio = settings.setAudio(req.params.target, req.body || {});
+      if (!audio) return res.status(400).json({ error: 'Invalid target or value' });
+      io.emit('audio:settings', audio);
+      res.json(audio);
+    });
+
     app.get('/api/log', (req, res) => {
       res.json(actionLog.list());
     });

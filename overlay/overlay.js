@@ -48,34 +48,9 @@ function restart(el, cls) {
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ── Audio ─────────────────────────────────────────────────────
-let audioCtx = null;
-function audio() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  return audioCtx;
-}
-function tone(freq, t, dur, vol = 0.22, type = 'sine') {
-  try {
-    const ctx = audio(), osc = ctx.createOscillator(), g = ctx.createGain();
-    osc.connect(g); g.connect(ctx.destination);
-    osc.type = type; osc.frequency.value = freq;
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.start(t); osc.stop(t + dur + 0.01);
-  } catch(e) {}
-}
-const sounds = {
-  xp:         () => { const t = audio().currentTime; tone(880, t, 0.10, 0.08); },
-  levelUp:    () => { const t = audio().currentTime; [523.25,659.25,783.99,1046.50].forEach((f,i) => tone(f, t+i*0.11, 0.30, 0.24)); },
-  gameOver:   () => { const t = audio().currentTime; tone(440,t,0.40,0.30); tone(349.23,t+0.38,0.40,0.30); tone(293.66,t+0.74,0.70,0.30); tone(80,t+0.74,0.90,0.14,'sawtooth'); },
-  shrineStart:() => { const t = audio().currentTime; tone(783.99,t,0.24,0.20); tone(1046.50,t+0.18,0.34,0.20); },
-  shrineEnd:  () => { const t = audio().currentTime; tone(523.25,t,0.20,0.22); tone(659.25,t+0.13,0.20,0.22); tone(783.99,t+0.26,0.34,0.22); },
-  teleport:   () => { const t = audio().currentTime; tone(1200,t,0.08,0.15); tone(900,t+0.07,0.14,0.12); },
-  conquered:  () => { const t = audio().currentTime; [392,523.25,659.25,783.99,1046.5].forEach((f,i) => tone(f, t+i*0.13, i === 4 ? 0.8 : 0.3, 0.24, 'triangle')); },
-  summary:    () => { const t = audio().currentTime; [392,493.88,587.33,783.99].forEach((f,i) => tone(f, t+i*0.16, i === 3 ? 1.0 : 0.35, 0.2, 'triangle')); },
-  record:     () => { const t = audio().currentTime; [1046.5,1318.5,1568].forEach((f,i) => tone(f, t+i*0.08, 0.25, 0.14)); },
-  shatter:    () => { const t = audio().currentTime; [1800,1400,2200,1100].forEach((f,i) => tone(f, t+i*0.03, 0.18, 0.08, 'square')); tone(90, t, 0.5, 0.2, 'sawtooth'); }
-};
+// Gemeinsame Ton-Engine: /shared/sounds.js (window.sfx), Lautstärke/Mute kommt vom Steuerfenster
+const sounds = window.sfx;
+socket.on('audio:settings', (cfg) => sounds.apply(cfg && cfg.overlay));
 
 // ── State rendering ───────────────────────────────────────────
 function renderState(s) {

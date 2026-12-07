@@ -495,7 +495,7 @@ socket.on('ticket:granted', ({ tickets }) => {
 });
 
 socket.on('xp:gained', ({ streak, xp, xpToNextLevel, level, totalXpEarned } = {}) => {
-  window.sfx?.xpGain(streak ?? 0);
+  window.sfx?.xp();
   // Endstand kommt direkt im Payload (kein fetch → keine Race Condition)
   const pct = xpToNextLevel > 0 ? (xp / xpToNextLevel * 100).toFixed(1) : 100;
   xpFill.style.width = pct + '%';
@@ -518,3 +518,60 @@ socket.on('run:reset', () => {
   gameoverModal.classList.remove('active');
   window.sfx?.runReset();
 });
+
+// ── T4: Lautstärke + Mute (Steuerfenster lokal, Overlay per Server) ──
+(function initAudioControls() {
+  const btn = document.getElementById('btn-audio');
+  const pop = document.getElementById('audio-pop');
+  if (!btn || !pop) return;
+  let audioCfg = null;
+
+  function render() {
+    if (!audioCfg) return;
+    pop.querySelectorAll('.audio-row').forEach(row => {
+      const cfg = audioCfg[row.dataset.target];
+      if (!cfg) return;
+      const pct = Math.round(cfg.volume * 100);
+      const slider = row.querySelector('.audio-vol');
+      if (document.activeElement !== slider) slider.value = pct;
+      row.querySelector('.audio-val').textContent = cfg.muted ? 'aus' : pct + '%';
+      row.querySelector('.audio-mute').textContent = cfg.muted || pct === 0 ? '🔇' : '🔊';
+      row.classList.toggle('muted', cfg.muted);
+    });
+    const ui = audioCfg.ui, ov = audioCfg.overlay;
+    btn.textContent = (ui.muted || ui.volume === 0) && (ov.muted || ov.volume === 0) ? '🔇' : '🔊';
+  }
+
+  function send(target, update) {
+    fetch(`/api/audio/${target}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(update)
+    }).catch(() => {});
+  }
+
+  socket.on('audio:settings', (cfg) => {
+    audioCfg = cfg;
+    window.sfx?.apply(cfg.ui);
+    render();
+  });
+
+  btn.addEventListener('click', (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; });
+  document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) pop.hidden = true; });
+
+  pop.querySelectorAll('.audio-row').forEach(row => {
+    const target = row.dataset.target;
+    const slider = row.querySelector('.audio-vol');
+    let t = null;
+    slider.addEventListener('input', () => {
+      const volume = slider.value / 100;
+      if (audioCfg) { audioCfg[target].volume = volume; audioCfg[target].muted = false; render(); }
+      if (target === 'ui') window.sfx?.apply({ volume, muted: false });
+      clearTimeout(t);
+      t = setTimeout(() => send(target, { volume, muted: false }), 120);
+    });
+    slider.addEventListener('change', () => { if (target === 'ui') window.sfx?.xp(); });
+    row.querySelector('.audio-mute').addEventListener('click', () => {
+      const muted = !(audioCfg && audioCfg[target].muted);
+      send(target, { muted });
+    });
+  });
+})();

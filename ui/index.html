@@ -13,6 +13,24 @@
 <div id="titlebar">
   <span id="titlebar-title">⚔ Zelda RPG Tracker</span>
   <button id="btn-summary" title="Run-Zusammenfassung im Overlay zeigen/ausblenden">ENDSCREEN</button>
+  <!-- T4: Lautstärke/Mute getrennt für Steuerfenster und Overlay -->
+  <div id="audio-ctl">
+    <button id="btn-audio" title="Lautstärke">🔊</button>
+    <div id="audio-pop" hidden>
+      <div class="audio-row" data-target="ui">
+        <span class="audio-label">Steuerfenster</span>
+        <button class="audio-mute" title="Stumm schalten">🔊</button>
+        <input class="audio-vol" type="range" min="0" max="100" step="5">
+        <span class="audio-val">–</span>
+      </div>
+      <div class="audio-row" data-target="overlay">
+        <span class="audio-label">Overlay (OBS)</span>
+        <button class="audio-mute" title="Stumm schalten">🔊</button>
+        <input class="audio-vol" type="range" min="0" max="100" step="5">
+        <span class="audio-val">–</span>
+      </div>
+    </div>
+  </div>
   <button id="btn-reset">RESET RUN</button>
   <div id="window-controls">
     <button class="win-btn" id="win-min" title="Minimieren">&#x2013;</button>
@@ -198,7 +216,7 @@
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/ui/sounds.js"></script>
+<script src="/shared/sounds.js"></script>
 <script src="/ui/renderer.js"></script>
 <script src="/ui/map.js"></script>
 </body>
