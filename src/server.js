@@ -5,6 +5,8 @@ const path = require('path');
 const gameState = require('./gameState');
 const conquest = require('./conquest');
 const history = require('./history');
+const actionLog = require('./actionLog');
+const { UPGRADES } = require('./upgrades');
 
 function startServer(port) {
   return new Promise((resolve) => {
@@ -22,7 +24,22 @@ function startServer(port) {
     app.use('/overlay', express.static(path.join(__dirname, '..', 'overlay')));
 
     // Wire socket.io emitter to gameState
-    gameState.setEmitter((event, data) => io.emit(event, data));
+    // U6: jedes Event zusätzlich in den Aktions-Verlauf (mit aktuellen Zählern fürs UI)
+    gameState.setEmitter((event, data) => {
+      io.emit(event, data);
+      const entry = actionLog.observe(event, data);
+      if (entry) {
+        const s = gameState.getPublicState();
+        io.emit('log:entry', {
+          entry,
+          stats: {
+            chestsOpened: s.chestsOpened, krogsFound: s.krogsFound, questsCompleted: s.questsCompleted,
+            cookSuccesses: s.cookSuccesses, shrinesCompleted: s.shrinesCompleted, shrineActive: s.shrineActive,
+            teleportTickets: s.teleportTickets
+          }
+        });
+      }
+    });
 
     // Load persisted state
     gameState.loadSavedState();
@@ -30,6 +47,7 @@ function startServer(port) {
     // Socket.io: send full state on connect
     io.on('connection', (socket) => {
       socket.emit('state:full', gameState.getPublicState());
+      socket.emit('log:full', actionLog.list());
       const summary = gameState.getSummaryShown();
       if (summary) socket.emit('run:summary', { ...summary, quiet: true });
     });
@@ -115,6 +133,27 @@ function startServer(port) {
 
     app.get('/api/history', (req, res) => {
       res.json(history.getHistory());
+    });
+
+    // U6: Aktions-Verlauf
+    app.get('/api/log', (req, res) => {
+      res.json(actionLog.list());
+    });
+
+    // U3: Upgrade-Katalog (eine Quelle: upgrades.js), Stufen flach aufgelöst
+    app.get('/api/upgrades', (req, res) => {
+      const list = [];
+      for (const u of UPGRADES) {
+        if (u.type === 'tiered') {
+          u.tiers.forEach(t => list.push({
+            id: t.id, group: u.id, name: `${u.name} ${t.tier}`, icon: u.icon,
+            description: t.description, type: 'tiered', tier: t.tier, requires: t.requires
+          }));
+        } else {
+          list.push({ id: u.id, group: u.id, name: u.name, icon: u.icon, description: u.description, type: u.type });
+        }
+      }
+      res.json(list);
     });
 
     app.get('/api/state', (req, res) => {

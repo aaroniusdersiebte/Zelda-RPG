@@ -28,20 +28,48 @@
   let editMode = false;
   let pendingPlacement = null; // { gameX, gameZ } while waiting for name input
 
+  // U5: Ansicht (Zoom + Verschieben). Basis = ganze Karte auf Canvas-Größe.
+  const ZOOM_MIN = 1, ZOOM_MAX = 6;
+  let view = { zoom: 1, panX: 0, panY: 0 };
+  let drag = null;          // { startX, startY, panX, panY, moved }
+  let suppressClick = false;
+
+  const tooltip = document.createElement('div');
+  tooltip.id = 'map-tooltip';
+  mapWrap.appendChild(tooltip);
+
   // ===== Koordinaten =====
+  // Formel aus CLAUDE.md, danach Ansichts-Transform (zoom/pan)
   function toCanvas(gameX, gameZ) {
-    const w = canvas.width, h = canvas.height;
+    const w = canvas.width * view.zoom, h = canvas.height * view.zoom;
     return {
-      x: ((gameX - MAP_MIN_X) / (MAP_MAX_X - MAP_MIN_X)) * w,
-      y: ((gameZ - MAP_MIN_Z) / (MAP_MAX_Z - MAP_MIN_Z)) * h
+      x: ((gameX - MAP_MIN_X) / (MAP_MAX_X - MAP_MIN_X)) * w + view.panX,
+      y: ((gameZ - MAP_MIN_Z) / (MAP_MAX_Z - MAP_MIN_Z)) * h + view.panY
     };
   }
 
   function toGame(canvasX, canvasY) {
-    const w = canvas.width, h = canvas.height;
+    const w = canvas.width * view.zoom, h = canvas.height * view.zoom;
     return {
-      gameX: ((canvasX / w) * (MAP_MAX_X - MAP_MIN_X)) + MAP_MIN_X,
-      gameZ: ((canvasY / h) * (MAP_MAX_Z - MAP_MIN_Z)) + MAP_MIN_Z
+      gameX: (((canvasX - view.panX) / w) * (MAP_MAX_X - MAP_MIN_X)) + MAP_MIN_X,
+      gameZ: (((canvasY - view.panY) / h) * (MAP_MAX_Z - MAP_MIN_Z)) + MAP_MIN_Z
+    };
+  }
+
+  // Pan so begrenzen, dass die Karte das Canvas immer füllt
+  function clampView() {
+    view.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.zoom));
+    const minX = canvas.width - canvas.width * view.zoom;
+    const minY = canvas.height - canvas.height * view.zoom;
+    view.panX = Math.min(0, Math.max(minX, view.panX));
+    view.panY = Math.min(0, Math.max(minY, view.panY));
+  }
+
+  function eventToCanvas(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      cx: (e.clientX - rect.left) * (canvas.width / rect.width),
+      cy: (e.clientY - rect.top) * (canvas.height / rect.height)
     };
   }
 
@@ -52,6 +80,7 @@
     const controlsH = document.getElementById('map-controls').offsetHeight || 36;
     canvas.width = rect.width;
     canvas.height = rect.height - controlsH;
+    clampView();
     render();
   }
 
@@ -61,7 +90,7 @@
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     if (mapImage) {
-      ctx.drawImage(mapImage, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(mapImage, view.panX, view.panY, canvas.width * view.zoom, canvas.height * view.zoom);
     } else {
       ctx.fillStyle = '#0a0a18';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -70,6 +99,7 @@
     const activeId = conquestState.activeRegionId;
     const activeState = activeId ? conquestState.regions[activeId] : null;
 
+    drawRegionAreas(activeId);
     drawShrines(activeState);
     drawTowers(activeState);
     drawRegions(activeId);
@@ -198,6 +228,25 @@
     }
   }
 
+  // U5: eroberte Gebiete farbig gefüllt (Gebiete sind Mittelpunkte → weicher Kreis)
+  function drawRegionAreas(activeId) {
+    const radius = Math.min(canvas.width, canvas.height) * 0.07 * view.zoom;
+    for (const region of regions) {
+      const conquered = conquestState.regions[region.id]?.conquered;
+      const active = region.id === activeId;
+      if (!conquered && !active) continue;
+      const p = toCanvas(region.centerX, region.centerZ);
+      const rgb = conquered ? '68,255,136' : '240,192,64';
+      const g = ctx.createRadialGradient(p.x, p.y, radius * 0.2, p.x, p.y, radius);
+      g.addColorStop(0, `rgba(${rgb},${conquered ? 0.35 : 0.18})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+  }
+
   function drawRegions(activeId) {
     for (const region of regions) {
       const p = toCanvas(region.centerX, region.centerZ);
@@ -249,9 +298,8 @@
 
   // ===== Click-Handler =====
   canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const cx = (e.clientX - rect.left) * (canvas.width / rect.width);
-    const cy = (e.clientY - rect.top) * (canvas.height / rect.height);
+    if (suppressClick) { suppressClick = false; return; }
+    const { cx, cy } = eventToCanvas(e);
     const { gameX, gameZ } = toGame(cx, cy);
 
     if (editMode) {
@@ -260,6 +308,127 @@
       handlePlayClick(cx, cy, gameX, gameZ);
     }
   });
+
+  // ===== U5: Zoom, Ziehen, Hover =====
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const { cx, cy } = eventToCanvas(e);
+    const oldZoom = view.zoom;
+    const newZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, oldZoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+    if (newZoom === oldZoom) return;
+    // Punkt unter dem Mauszeiger bleibt stehen
+    view.panX = cx - (cx - view.panX) * (newZoom / oldZoom);
+    view.panY = cy - (cy - view.panY) * (newZoom / oldZoom);
+    view.zoom = newZoom;
+    clampView();
+    render();
+    updateTooltip(cx, cy, e);
+  }, { passive: false });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    drag = { startX: e.clientX, startY: e.clientY, panX: view.panX, panY: view.panY, moved: false };
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (view.zoom === 1) return; // nichts zu verschieben
+    drag.moved = true;
+    const rect = canvas.getBoundingClientRect();
+    view.panX = drag.panX + dx * (canvas.width / rect.width);
+    view.panY = drag.panY + dy * (canvas.height / rect.height);
+    clampView();
+    canvas.style.cursor = 'grabbing';
+    hideTooltip();
+    render();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!drag) return;
+    if (drag.moved) suppressClick = true;
+    drag = null;
+    canvas.style.cursor = editMode ? 'crosshair' : 'default';
+  });
+
+  canvas.addEventListener('dblclick', () => {
+    if (editMode) return;
+    view = { zoom: 1, panX: 0, panY: 0 };
+    render();
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (drag?.moved) return;
+    const { cx, cy } = eventToCanvas(e);
+    updateTooltip(cx, cy, e);
+  });
+  canvas.addEventListener('mouseleave', hideTooltip);
+
+  function hideTooltip() {
+    tooltip.style.display = 'none';
+  }
+
+  function findHover(cx, cy) {
+    const activeId = conquestState.activeRegionId;
+    const aState = activeId ? conquestState.regions[activeId] : null;
+    const roll = aState?.roll;
+    const done = aState?.progress?.shrinesDone || [];
+
+    for (const region of regions) {
+      const p = toCanvas(region.centerX, region.centerZ);
+      if (Math.hypot(p.x - cx, p.y - cy) < 12) {
+        const rs = conquestState.regions[region.id];
+        let status = rs?.conquered ? '★ Erobert' : region.id === activeId ? 'Aktiv' : 'Klick zum Aktivieren';
+        return { title: region.name, status, cls: rs?.conquered ? 'done' : region.id === activeId ? 'target' : '' };
+      }
+    }
+    for (const shrine of shrines) {
+      const p = toCanvas(shrine.x, shrine.z);
+      if (Math.hypot(p.x - cx, p.y - cy) < 16) {
+        const isTarget = roll?.shrineIds?.includes(shrine.id);
+        const isDone = done.includes(shrine.id);
+        const status = isDone ? '✓ Erledigt' : isTarget ? 'Ziel – Klick zum Abhaken' : 'Schrein';
+        return { title: shrine.name || shrine.id, status, cls: isDone ? 'done' : isTarget ? 'target' : '' };
+      }
+    }
+    for (const tower of towers) {
+      const p = toCanvas(tower.x, tower.z);
+      if (Math.hypot(p.x - cx, p.y - cy) < 16) {
+        const isTarget = roll?.towerId === tower.id;
+        const isDone = isTarget && aState?.progress?.towerDone;
+        const status = isDone ? '✓ Erledigt' : isTarget ? 'Ziel – Klick zum Abhaken' : 'Turm';
+        return { title: tower.name || tower.id, status, cls: isDone ? 'done' : isTarget ? 'target' : '' };
+      }
+    }
+    return null;
+  }
+
+  function updateTooltip(cx, cy, e) {
+    const hit = findHover(cx, cy);
+    if (!hit) {
+      hideTooltip();
+      if (!drag) canvas.style.cursor = editMode ? 'crosshair' : 'default';
+      return;
+    }
+    if (!editMode) canvas.style.cursor = 'pointer';
+    tooltip.innerHTML = '';
+    const t = document.createElement('div');
+    t.className = 'tt-title';
+    t.textContent = hit.title;
+    const st = document.createElement('div');
+    st.className = 'tt-status ' + hit.cls;
+    st.textContent = hit.status;
+    tooltip.append(t, st);
+    const wrapRect = mapWrap.getBoundingClientRect();
+    tooltip.style.display = 'block';
+    let x = e.clientX - wrapRect.left + 14;
+    let y = e.clientY - wrapRect.top + 14;
+    if (x + tooltip.offsetWidth > wrapRect.width) x -= tooltip.offsetWidth + 28;
+    if (y + tooltip.offsetHeight > wrapRect.height) y -= tooltip.offsetHeight + 28;
+    tooltip.style.left = x + 'px';
+    tooltip.style.top = y + 'px';
+  }
 
   function handleEditClick(gameX, gameZ) {
     pendingPlacement = { gameX, gameZ };

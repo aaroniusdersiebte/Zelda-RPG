@@ -441,3 +441,102 @@ html, body {
 .removal-card .card-icon { font-size: 56px; }
 .removal-card .card-name { font-size: 20px; font-weight: 700; text-align: center; color: var(--red); }
 .removal-card .card-desc { font-size: 16px; color: var(--muted); text-align: center; }
+
+/* ── U1/U4/U6: Steuer-Buttons, Upgrade-Übersicht, Verlauf ──── */
+#app { grid-template-rows: auto 1fr auto; }
+#middle-section { grid-template-columns: 1fr 300px 280px; }
+
+.panel-title {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+/* Steuer-Buttons */
+#action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.action-group { display: flex; align-items: center; gap: 6px; }
+.action-group + .action-group { padding-left: 12px; border-left: 1px solid var(--border); }
+.action-group-label {
+  font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--muted); margin-right: 2px;
+}
+.action-btn {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg3);
+  color: var(--text);
+  border: 1px solid rgba(240,192,64,0.25);
+  border-radius: 6px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.08s;
+}
+.action-btn:hover { border-color: var(--gold); background: rgba(240,192,64,0.08); }
+.action-btn:active { transform: scale(0.96); }
+.action-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
+.action-btn.flash { background: rgba(240,192,64,0.3); }
+.action-btn.on { border-color: var(--gold); color: var(--gold); background: rgba(240,192,64,0.12); }
+.action-btn.action-danger { border-color: rgba(224,64,64,0.45); color: #ff8080; }
+.action-btn.action-danger:hover { border-color: var(--red); background: rgba(224,64,64,0.1); }
+.action-btn .hold-fill {
+  position: absolute; inset: 0; width: 0;
+  background: rgba(224,64,64,0.45);
+  pointer-events: none;
+}
+.action-btn.holding .hold-fill { width: 100%; transition: width 1s linear; }
+.action-btn .hold-label { position: relative; }
+
+/* Upgrade-Übersicht: gesperrte Fähigkeiten als Ziel, ausgegraut */
+#no-upgrades { font-size: 12px; color: var(--muted); }
+.upgrade-card { animation: none; }
+.upgrade-card.new { animation: cardIn 0.4s cubic-bezier(0.34,1.56,0.64,1); }
+.upgrade-card.locked {
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(232,232,240,0.12);
+}
+.upgrade-card.locked .icon { filter: grayscale(1); opacity: 0.35; }
+.upgrade-card.locked .name { color: var(--muted); }
+.upgrade-count { color: var(--gold); margin-left: 6px; }
+
+/* Verlauf */
+#log-panel {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#log-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+#log-list li {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 2px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  font-size: 14px;
+}
+#log-list li.fresh { animation: logIn 0.6s ease-out; }
+@keyframes logIn { from { background: rgba(240,192,64,0.18); } to { background: transparent; } }
+#log-list .log-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#log-list .log-xp { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
+#log-list .log-xp small { color: var(--muted); font-weight: 400; margin-left: 3px; }
+#log-list li.log-gameover .log-label { color: var(--red); }
+#log-list li.log-levelup .log-label { color: var(--gold); }
+#log-list .log-empty { display: block; color: var(--muted); font-size: 12px; border: 0; }
+#action-teleport { min-width: 112px; }

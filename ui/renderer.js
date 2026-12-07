@@ -46,6 +46,8 @@ function renderState(s) {
   xpNumbers.textContent = `${s.xp} / ${s.xpToNextLevel} XP`;
   ticketsCount.textContent = s.teleportTickets;
   if (ticketsMini) ticketsMini.textContent = s.teleportTickets;
+  setTeleportButton(s.teleportTickets);
+  setShrineButton(s.shrineActive);
   renderUpgrades(s.ownedUpgrades);
   renderStreak(s.streak, s.streakMultiplier, s.streakLabel);
 
@@ -71,41 +73,54 @@ function renderState(s) {
   }
 }
 
-// ── Upgrades Grid ─────────────────────────────────────────────
+// ── Upgrades: Katalog vom Server (U3), gesperrte ausgegraut (U4) ──
+const upgradesTitle = document.getElementById('upgrades-title');
+let upgradeCatalog = [];      // [{ id, name, icon, description, type }]
+let prevOwned = null;         // für Einblend-Animation nur bei neu erhaltenen
+
+fetch('/api/upgrades')
+  .then(r => r.json())
+  .then(list => {
+    upgradeCatalog = list.filter(u => u.type !== 'extra');
+    renderUpgrades(currentUpgrades);
+  })
+  .catch(() => {});
+
 function renderUpgrades(ownedUpgrades) {
-  currentUpgrades = ownedUpgrades;
+  currentUpgrades = ownedUpgrades || [];
+  const owned = new Set(currentUpgrades);
   upgradesGrid.innerHTML = '';
-  if (ownedUpgrades.length === 0) {
+
+  // Katalog noch nicht geladen → nur Besitz anzeigen
+  const catalog = upgradeCatalog.length
+    ? upgradeCatalog
+    : currentUpgrades.map(id => ({ id, name: id, icon: '❓' }));
+
+  if (catalog.length === 0) {
     upgradesGrid.appendChild(noUpgrades);
-    return;
   }
-  // We need display info — fetch from server or use minimal inline map
-  ownedUpgrades.forEach(id => {
-    const info = UPGRADE_DISPLAY[id] || { name: id, icon: '❓' };
+
+  catalog.forEach(info => {
+    const has = owned.has(info.id);
     const card = document.createElement('div');
-    card.className = 'upgrade-card';
-    card.innerHTML = `<span class="icon">${info.icon}</span><span class="name">${info.name}</span>`;
+    card.className = 'upgrade-card' + (has ? '' : ' locked');
+    if (has && prevOwned && !prevOwned.has(info.id)) card.classList.add('new');
+    if (info.description) card.title = info.description + (has ? '' : ' (gesperrt)');
+    const icon = document.createElement('span');
+    icon.className = 'icon';
+    icon.textContent = info.icon;
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = info.name;
+    card.append(icon, name);
     upgradesGrid.appendChild(card);
   });
-}
 
-// Inline display map (mirrors upgrades.js)
-const UPGRADE_DISPLAY = {
-  'zeitumkehr':          { name: 'Zeitumkehr',      icon: '⏪' },
-  'shield-fuse':         { name: 'Shield Fuse',     icon: '🛡️' },
-  'weapon-fuse':         { name: 'Weapon Fuse',     icon: '⚔️' },
-  'arrow-fuse':          { name: 'Arrow Fuse',      icon: '🏹' },
-  'deckensprung':        { name: 'Deckensprung',    icon: '⬆️' },
-  'ultrahand':           { name: 'Ultrahand',       icon: '🤝' },
-  'zonai-bauteile':      { name: 'Zonai Bauteile',  icon: '⚙️' },
-  'ruestung-hose':       { name: 'Rüstung: Hose',   icon: '👖' },
-  'ruestung-torso':      { name: 'Rüstung: Torso',  icon: '🧥' },
-  'ruestung-kopf':       { name: 'Rüstung: Kopf',   icon: '⛑️' },
-  'koch-limit-tier1':    { name: 'Koch-Limit 6',    icon: '🍳' },
-  'koch-limit-tier2':    { name: 'Koch-Limit 10',   icon: '🍳' },
-  'koch-limit-tier3':    { name: 'Koch-Limit 15',   icon: '🍳' },
-  'teleport-ticket-pack':{ name: 'Ticket Pack',     icon: '🎫' }
-};
+  const total = upgradeCatalog.length;
+  const ownedCount = upgradeCatalog.filter(u => owned.has(u.id)).length;
+  upgradesTitle.innerHTML = 'Fähigkeiten' + (total ? `<span class="upgrade-count">${ownedCount} / ${total}</span>` : '');
+  if (upgradeCatalog.length) prevOwned = owned;
+}
 
 // ── Streak ────────────────────────────────────────────────────
 function renderStreak(streak, multiplier, label) {
@@ -272,6 +287,120 @@ btnReset.addEventListener('click', () => {
   fetch('/api/run/reset', { method: 'POST' }).then(r => r.json()).then(d => renderState(d.state));
 });
 
+// ── U1: Steuer-Buttons (Fallback zum Stream Deck) ─────────
+const actionShrine   = document.getElementById('action-shrine');
+const actionTeleport = document.getElementById('action-teleport');
+const actionGameover = document.getElementById('action-gameover');
+let shrineActiveUi = false;
+
+const ACTION_URLS = {
+  'kill:klein': '/api/kill/klein', 'kill:normal': '/api/kill/normal', 'kill:stark': '/api/kill/stark',
+  'kill:miniboss': '/api/kill/miniboss', 'kill:boss': '/api/kill/boss',
+  'chest:normal': '/api/chest/normal', 'chest:treasure': '/api/chest/treasure',
+  krog: '/api/krog', quest: '/api/quest', cook: '/api/cook', teleport: '/api/teleport'
+};
+
+function setShrineButton(active) {
+  shrineActiveUi = !!active;
+  actionShrine.textContent = shrineActiveUi ? 'Schrein Ende' : 'Schrein Start';
+  actionShrine.classList.toggle('on', shrineActiveUi);
+}
+
+function setTeleportButton(tickets) {
+  actionTeleport.disabled = !(tickets > 0);
+  actionTeleport.textContent = `Teleport (${tickets ?? 0})`;
+}
+
+document.querySelectorAll('#action-bar .action-btn[data-action]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const action = btn.dataset.action;
+    const url = action === 'shrine'
+      ? (shrineActiveUi ? '/api/shrine/end' : '/api/shrine/start')
+      : ACTION_URLS[action];
+    if (!url) return;
+    btn.classList.remove('flash');
+    void btn.offsetWidth;
+    btn.classList.add('flash');
+    setTimeout(() => btn.classList.remove('flash'), 150);
+    fetch(url, { method: 'POST' }).catch(() => {});
+  });
+});
+
+// Game Over: 1 s gedrückt halten (Schutz gegen Fehlklick)
+let gameoverHold = null;
+function cancelGameoverHold() {
+  clearTimeout(gameoverHold);
+  gameoverHold = null;
+  actionGameover.classList.remove('holding');
+}
+actionGameover.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  actionGameover.classList.add('holding');
+  gameoverHold = setTimeout(() => {
+    cancelGameoverHold();
+    fetch('/api/gameover', { method: 'POST' }).catch(() => {});
+  }, 1000);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => actionGameover.addEventListener(ev, cancelGameoverHold));
+
+// ── U6: Verlauf ───────────────────────────────────────────────
+const logList = document.getElementById('log-list');
+const LOG_MAX = 10;
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function logItem(entry, fresh) {
+  const li = document.createElement('li');
+  li.className = `log-${(entry.type || '').split(':')[0]}` + (fresh ? ' fresh' : '');
+  const time = document.createElement('span');
+  time.className = 'log-time';
+  time.textContent = formatTime(entry.at);
+  const label = document.createElement('span');
+  label.className = 'log-label';
+  label.textContent = entry.label + (entry.detail ? ` · ${entry.detail}` : '');
+  const xp = document.createElement('span');
+  xp.className = 'log-xp';
+  if (entry.xp) {
+    xp.textContent = `+${entry.xp}`;
+    if (entry.multiplier) {
+      const m = document.createElement('small');
+      m.textContent = `×${entry.multiplier}`;
+      xp.appendChild(m);
+    }
+  }
+  li.append(time, label, xp);
+  return li;
+}
+
+function renderLog(entries) {
+  logList.innerHTML = '';
+  const recent = entries.slice(-LOG_MAX).reverse();
+  if (recent.length === 0) {
+    logList.innerHTML = '<li class="log-empty">Noch keine Aktionen</li>';
+    return;
+  }
+  recent.forEach(e => logList.appendChild(logItem(e, false)));
+}
+
+socket.on('log:full', renderLog);
+socket.on('log:entry', ({ entry, stats }) => {
+  logList.querySelector('.log-empty')?.remove();
+  logList.prepend(logItem(entry, true));
+  while (logList.children.length > LOG_MAX) logList.lastChild.remove();
+  if (stats) {
+    statChests.textContent = stats.chestsOpened;
+    statKrogs.textContent = stats.krogsFound;
+    statQuests.textContent = stats.questsCompleted;
+    statCooks.textContent = stats.cookSuccesses;
+    statShrines.textContent = stats.shrinesCompleted;
+    setShrineButton(stats.shrineActive);
+    setTeleportButton(stats.teleportTickets);
+  }
+});
+
 // ── F1: Endscreen im Overlay ein-/ausblenden ─────────────────
 btnSummary.addEventListener('click', () => {
   fetch('/api/summary/toggle', { method: 'POST' });
@@ -335,11 +464,12 @@ socket.on('streak:reset', ({ reason } = {}) => {
 socket.on('shrine:start', ({ startedAt, bonusTimeLimit }) => {
   if (bonusTimeLimit) shrineBonusLimit = bonusTimeLimit;
   startShrineDisplay(startedAt);
+  setShrineButton(true);
   window.sfx?.shrineStart();
 });
 socket.on('shrine:end', ({ bonusXp, totalXp }) => {
   stopShrineDisplay();
-  statShrines.textContent = parseInt(statShrines.textContent || 0) + 1;
+  setShrineButton(false); // Schrein-Zähler kommt über log:entry (stats)
   window.sfx?.shrineEnd();
 });
 
@@ -352,8 +482,15 @@ socket.on('gameover:start', ({ choices, xpToNextLevel }) => {
   xpNumbers.textContent = `0 / ${xpToNextLevel} XP`;
 });
 
+socket.on('ticket:used', ({ tickets }) => {
+  ticketsCount.textContent = tickets;
+  if (ticketsMini) ticketsMini.textContent = tickets;
+  setTeleportButton(tickets);
+});
+
 socket.on('ticket:granted', ({ tickets }) => {
   ticketsCount.textContent = tickets;
+  setTeleportButton(tickets);
   if (ticketsMini) ticketsMini.textContent = tickets;
 });
 

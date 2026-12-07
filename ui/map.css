@@ -390,3 +390,21 @@ body {
 #conquest-panel.conquered-flash {
   animation: conqueredFlash 1.5s ease-out;
 }
+
+/* U5: Hover-Tooltip auf der Karte */
+#map-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  background: rgba(13,13,20,0.94);
+  border: 1px solid rgba(240,192,64,0.35);
+  border-radius: 6px;
+  padding: 6px 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+  white-space: nowrap;
+}
+#map-tooltip .tt-title { font-size: 14px; font-weight: 700; color: #e8e8f0; }
+#map-tooltip .tt-status { font-size: 12px; color: rgba(232,232,240,0.55); margin-top: 2px; }
+#map-tooltip .tt-status.target { color: #f0c040; }
+#map-tooltip .tt-status.done { color: #44ff88; }

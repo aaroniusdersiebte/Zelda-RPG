@@ -48,16 +48,45 @@
 <!-- Tab: Tracker -->
 <div id="tab-tracker" class="tab-content active">
   <div id="app">
-    <!-- Middle: Upgrades + Stats -->
+    <!-- U1: Steuer-Buttons (Fallback, falls das Stream Deck spinnt) -->
+    <div id="action-bar">
+      <div class="action-group">
+        <span class="action-group-label">Kills</span>
+        <button class="action-btn" data-action="kill:klein" title="Strg+Num1">Klein</button>
+        <button class="action-btn" data-action="kill:normal" title="Strg+Num2">Normal</button>
+        <button class="action-btn" data-action="kill:stark" title="Strg+Num3">Stark</button>
+        <button class="action-btn" data-action="kill:miniboss" title="Strg+Num4">Miniboss</button>
+        <button class="action-btn" data-action="kill:boss" title="Strg+Num5">Boss</button>
+      </div>
+      <div class="action-group">
+        <span class="action-group-label">Welt</span>
+        <button class="action-btn" data-action="chest:normal" title="Strg+Num7">Truhe</button>
+        <button class="action-btn" data-action="chest:treasure">Schatztruhe</button>
+        <button class="action-btn" data-action="krog" title="Strg+Num6">Korok</button>
+        <button class="action-btn" data-action="quest">Quest</button>
+        <button class="action-btn" data-action="cook">Kochen</button>
+      </div>
+      <div class="action-group">
+        <button class="action-btn" id="action-shrine" data-action="shrine" title="Strg+Num8">Schrein Start</button>
+        <button class="action-btn" id="action-teleport" data-action="teleport" title="Strg+Num9">Teleport</button>
+        <button class="action-btn action-danger" id="action-gameover" title="1 s gedrückt halten"><span class="hold-fill"></span><span class="hold-label">Game Over (halten)</span></button>
+      </div>
+    </div>
+
+    <!-- Middle: Upgrades + Log + Stats -->
     <div id="middle-section">
       <div id="upgrades-panel">
         <div id="upgrades-title">Freigeschaltete Fähigkeiten</div>
         <div id="upgrades-grid">
-          <span id="no-upgrades" style="font-size:12px;color:var(--muted)">Noch keine Upgrades</span>
+          <span id="no-upgrades">Noch keine Upgrades</span>
         </div>
       </div>
+      <div id="log-panel">
+        <div class="panel-title">Verlauf</div>
+        <ul id="log-list"><li class="log-empty">Noch keine Aktionen</li></ul>
+      </div>
       <div id="stats-panel">
-        <div id="stats-title" style="font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:4px">Run Stats</div>
+        <div id="stats-title" class="panel-title">Run Stats</div>
         <div class="stat-item"><span class="stat-label">⚔ Kills</span><span class="stat-value" id="stat-kills">0</span></div>
         <div class="stat-item"><span class="stat-label">📦 Truhen</span><span class="stat-value" id="stat-chests">0</span></div>
         <div class="stat-item"><span class="stat-label">🌿 Krogs</span><span class="stat-value" id="stat-krogs">0</span></div>
