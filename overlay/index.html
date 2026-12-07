@@ -2,69 +2,105 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=1280">
+  <!-- OBS-Browserquelle: 1920×1080, transparent. HUD oben, Momente (Level-Up, Game Over, Erobert) mittig. -->
+  <meta name="viewport" content="width=1920, height=1080">
   <title>Zelda RPG Overlay</title>
+  <link rel="stylesheet" href="/ui/assets/fonts/fonts.css">
   <link rel="stylesheet" href="/overlay/overlay.css">
 </head>
 <body>
 
-<div id="hud">
-  <!-- Level -->
-  <div id="level-badge">
-    <span id="level-label">LVL</span>
-    <span id="level-number">1</span>
-  </div>
+<div id="screen">
 
-  <div class="hud-divider"></div>
+  <!-- ── HUD-Streifen (oben) ─────────────────────────────── -->
+  <div id="hud-wrap">
+    <div id="hud">
+      <div id="hud-levelup-flash"></div>
+      <div id="hud-teleport-flash"></div>
 
-  <!-- XP Bar (no text labels) -->
-  <div id="xp-section">
-    <div id="xp-bar-track">
-      <div id="xp-bar-fill" style="width:0%"></div>
+      <!-- Level -->
+      <div id="level-badge">
+        <span id="level-label">Level</span>
+        <span id="level-number">1</span>
+      </div>
+
+      <!-- XP-Bar: segmentiert, Ghost-Balken, Partikel am Füllende -->
+      <div id="xp-section" class="sec on">
+        <div id="xp-bar-track">
+          <div id="xp-bar-ghost"></div>
+          <div id="xp-bar-fill"></div>
+          <div id="xp-bar-segments"></div>
+          <div id="xp-bar-tip"></div>
+        </div>
+        <div id="xp-bar-text"><span id="xp-cur">0</span> / <span id="xp-max">100</span> XP</div>
+      </div>
+
+      <!-- Streak -->
+      <div id="streak-section" class="sec">
+        <div id="streak-top">
+          <span id="streak-flame" class="ico-wrap" data-icon="flame"></span>
+          <span id="streak-count">1</span>
+          <span id="streak-mult"></span>
+        </div>
+        <span id="streak-label"></span>
+        <span id="streak-xp">0 XP</span>
+        <div id="streak-timer-bar"><div id="streak-timer-fill"></div></div>
+      </div>
+
+      <!-- Schrein-Timer -->
+      <div id="shrine-section" class="sec">
+        <span class="sec-label"><span class="ico-wrap" data-icon="shrine"></span>Schrein</span>
+        <span id="shrine-time">0:00</span>
+      </div>
+
+      <!-- Teleport-Tickets -->
+      <div id="tickets-section" class="sec on">
+        <span class="sec-label"><span class="ico-wrap" data-icon="ticket"></span>Teleport</span>
+        <span id="tickets-count">0</span>
+      </div>
+
+      <!-- Run-Timer -->
+      <div id="runtime-section" class="sec on">
+        <span class="sec-label"><span class="ico-wrap" data-icon="hourglass"></span>Run</span>
+        <span id="run-time">0:00:00</span>
+      </div>
     </div>
-  </div>
 
-  <div class="hud-divider"></div>
-
-  <!-- Streak + countdown bar (no combo label) -->
-  <div id="streak-section">
-    <div id="streak-top">
-      <span id="streak-flame">🔥</span>
-      <span id="streak-count">1</span>
+    <!-- Conquest-Widget (unter dem HUD) -->
+    <div id="conquest-widget" class="sec">
+      <span id="cq-name">—</span>
+      <span class="cq-chip" id="cq-shrines"><span class="ico-wrap" data-icon="shrine"></span><b>0/0</b></span>
+      <span class="cq-chip" id="cq-kills"><span class="ico-wrap" data-icon="sword"></span><b>0/0</b></span>
+      <span class="cq-chip" id="cq-tower"><span class="ico-wrap" data-icon="tower"></span><b>—</b></span>
+      <span class="cq-chip" id="cq-koroks"><span class="ico-wrap" data-icon="leaf"></span><b>0/0</b></span>
     </div>
-    <span id="streak-xp">0 XP</span>
-    <div id="streak-timer-bar">
-      <div id="streak-timer-fill"></div>
-    </div>
+
+    <!-- Streak-Tier-Banner -->
+    <div id="tier-banner"></div>
+
+    <!-- Floating XP -->
+    <div id="float-container"></div>
   </div>
 
-  <div class="hud-divider"></div>
-
-  <!-- Shrine timer (inline, no emoji/bonus text) -->
-  <div id="shrine-section">
-    <span id="shrine-icon-label">SCHREIN</span>
-    <span id="shrine-time">0:00</span>
+  <!-- ── Bühne (Mitte): Level-Up-Karten, Game Over, Erobert-Banner ── -->
+  <div id="stage">
+    <div id="stage-title"></div>
+    <div id="stage-sub"></div>
+    <div id="stage-cards"></div>
   </div>
 
-  <div class="hud-divider"></div>
-
-  <!-- Teleport Tickets (no emoji) -->
-  <div id="tickets-section">
-    <span id="tickets-label">TELEPORT</span>
-    <span id="tickets-count">0</span>
+  <div id="conquest-banner">
+    <div class="cb-crown ico-wrap" data-icon="crown"></div>
+    <div class="cb-title">Gebiet erobert</div>
+    <div class="cb-name" id="cb-name"></div>
+    <div class="cb-xp" id="cb-xp">+500 XP</div>
   </div>
+
+  <div id="gameover-vignette"></div>
 </div>
 
-<!-- Floating XP container -->
-<div id="float-container"></div>
-
-<!-- Teleport use flash -->
-<div id="teleport-flash"></div>
-
-<!-- Level up flash -->
-<div id="levelup-flash"></div>
-
 <script src="/socket.io/socket.io.js"></script>
+<script src="/overlay/icons.js"></script>
 <script src="/overlay/overlay.js"></script>
 </body>
 </html>
