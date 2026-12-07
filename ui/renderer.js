@@ -33,6 +33,7 @@ const statTotalXp = document.getElementById('stat-total-xp');
 
 let shrineInterval = null;
 let shrineStartedAt = null;
+let shrineBonusLimit = 360; // s, kommt vom Server (SHRINE_BONUS_TIME_LIMIT)
 let currentUpgrades = [];
 
 // ── State Rendering ──────────────────────────────────────────
@@ -54,6 +55,7 @@ function renderState(s) {
   statShrines.textContent = s.shrinesCompleted;
   statTotalXp.textContent = s.totalXpEarned;
 
+  if (s.shrineBonusTimeLimit) shrineBonusLimit = s.shrineBonusTimeLimit;
   if (s.shrineActive && !shrineInterval) {
     startShrineDisplay(s.shrineStartedAt);
   }
@@ -138,7 +140,7 @@ function stopShrineDisplay() {
   clearInterval(shrineInterval);
   shrineInterval = null;
   shrineStartedAt = null;
-  shrineDisplay.classList.remove('active', 'warning');
+  shrineDisplay.classList.remove('active', 'warning', 'nobonus');
   shrineTime.textContent = '–';
   shrineStatus.textContent = 'Inaktiv';
 }
@@ -149,7 +151,14 @@ function updateShrineTime() {
   const mins = Math.floor(elapsed / 60);
   const secs = Math.floor(elapsed % 60).toString().padStart(2, '0');
   shrineTime.textContent = `${mins}:${secs}`;
-  if (elapsed >= 300) shrineDisplay.classList.add('warning');
+  if (elapsed >= shrineBonusLimit) {
+    shrineDisplay.classList.remove('warning');
+    shrineDisplay.classList.add('nobonus');
+    shrineStatus.textContent = 'Kein Bonus mehr';
+  } else if (elapsed >= shrineBonusLimit * 0.75) {
+    shrineDisplay.classList.add('warning');
+    shrineStatus.textContent = 'Bonus läuft ab!';
+  }
 }
 
 // ── Level Up Modal ────────────────────────────────────────────
@@ -260,6 +269,15 @@ btnReset.addEventListener('click', () => {
   fetch('/api/run/reset', { method: 'POST' }).then(r => r.json()).then(d => renderState(d.state));
 });
 
+// ── Fenster-Buttons (nur in Electron vorhanden) ───────────────
+if (window.windowControls) {
+  document.getElementById('win-min').addEventListener('click', () => window.windowControls.minimize());
+  document.getElementById('win-max').addEventListener('click', () => window.windowControls.toggleMaximize());
+  document.getElementById('win-close').addEventListener('click', () => window.windowControls.close());
+} else {
+  document.getElementById('window-controls').style.display = 'none';
+}
+
 // ── Socket Events ─────────────────────────────────────────────
 let mapInitialized = false;
 socket.on('state:full', (s) => {
@@ -288,21 +306,22 @@ socket.on('level:up', ({ newLevel, choices }) => {
   }
 });
 
-socket.on('streak:update', ({ streak, multiplier, label }) => {
+socket.on('streak:update', ({ streak, multiplier, label, totalKills }) => {
   renderStreak(streak, multiplier, label);
-  statKills.textContent = parseInt(statKills.textContent || 0) + 1;
+  if (totalKills !== undefined) statKills.textContent = totalKills;
   window.sfx?.streakUp(streak);
 });
 
-socket.on('streak:reset', () => {
+socket.on('streak:reset', ({ reason } = {}) => {
   streakDisplay.classList.add('inactive');
   streakCount.textContent = '0';
   streakFlame.style.transform = 'scale(1)';
   streakFlame.style.filter = 'none';
-  window.sfx?.streakReset();
+  if (reason !== 'gameover') window.sfx?.streakReset();
 });
 
-socket.on('shrine:start', ({ startedAt }) => {
+socket.on('shrine:start', ({ startedAt, bonusTimeLimit }) => {
+  if (bonusTimeLimit) shrineBonusLimit = bonusTimeLimit;
   startShrineDisplay(startedAt);
   window.sfx?.shrineStart();
 });
@@ -312,15 +331,13 @@ socket.on('shrine:end', ({ bonusXp, totalXp }) => {
   window.sfx?.shrineEnd();
 });
 
-socket.on('gameover:start', ({ choices }) => {
+socket.on('gameover:start', ({ choices, xpToNextLevel }) => {
   window.sfx?.gameOver();
   showGameOverModal(choices);
   // Drain XP bar
   xpFill.style.transition = 'width 800ms ease-in';
   xpFill.style.width = '0%';
-  fetch('/api/state').then(r => r.json()).then(s => {
-    xpNumbers.textContent = `0 / ${s.xpToNextLevel} XP`;
-  });
+  xpNumbers.textContent = `0 / ${xpToNextLevel} XP`;
 });
 
 socket.on('ticket:granted', ({ tickets }) => {
@@ -328,15 +345,14 @@ socket.on('ticket:granted', ({ tickets }) => {
   if (ticketsMini) ticketsMini.textContent = tickets;
 });
 
-socket.on('xp:gained', ({ streak } = {}) => {
+socket.on('xp:gained', ({ streak, xp, xpToNextLevel, level, totalXpEarned } = {}) => {
   window.sfx?.xpGain(streak ?? 0);
-  // Refresh XP bar from state
-  fetch('/api/state').then(r => r.json()).then(s => {
-    const pct = s.xpToNextLevel > 0 ? (s.xp / s.xpToNextLevel * 100).toFixed(1) : 100;
-    xpFill.style.width = pct + '%';
-    xpNumbers.textContent = `${s.xp} / ${s.xpToNextLevel} XP`;
-    statTotalXp.textContent = s.totalXpEarned;
-  });
+  // Endstand kommt direkt im Payload (kein fetch → keine Race Condition)
+  const pct = xpToNextLevel > 0 ? (xp / xpToNextLevel * 100).toFixed(1) : 100;
+  xpFill.style.width = pct + '%';
+  xpNumbers.textContent = `${xp} / ${xpToNextLevel} XP`;
+  levelNum.textContent = level;
+  statTotalXp.textContent = totalXpEarned;
 });
 
 socket.on('level:choiceMade', ({ newOwnedUpgrades }) => {

@@ -19,6 +19,7 @@ const STREAK_DURATION = 60000; // ms
 
 let shrineInterval    = null;
 let shrineStart       = null;
+let shrineBonusLimit  = 360;    // s, kommt vom Server (SHRINE_BONUS_TIME_LIMIT)
 let streakTimerIntvl  = null;   // setInterval handle for streak bar
 let streakLastKill    = null;
 let streakXp          = 0;
@@ -56,6 +57,7 @@ function renderState(s) {
   levelNum.textContent = s.level;
   updateXpBar(s.xp, s.xpToNextLevel);
   ticketsCount.textContent = s.teleportTickets;
+  if (s.shrineBonusTimeLimit) shrineBonusLimit = s.shrineBonusTimeLimit;
   renderStreak(s.streak, s.streakMultiplier, s.streakLabel);
   if (s.shrineActive && !shrineInterval) startShrineDisplay(s.shrineStartedAt);
   if (s.pendingLevelUpChoices && s.pendingLevelUpChoices.length > 0)
@@ -165,14 +167,14 @@ function spawnTicketFloat() {
 function startShrineDisplay(startedAt) {
   shrineStart = startedAt;
   shrineSection.classList.add('active');
-  shrineSection.classList.remove('warning');
+  shrineSection.classList.remove('warning', 'nobonus');
   updateShrineTime();
   shrineInterval = setInterval(updateShrineTime, 100);
 }
 function stopShrineDisplay() {
   clearInterval(shrineInterval);
   shrineInterval = null; shrineStart = null;
-  shrineSection.classList.remove('active', 'warning');
+  shrineSection.classList.remove('active', 'warning', 'nobonus');
 }
 function updateShrineTime() {
   if (!shrineStart) return;
@@ -180,7 +182,12 @@ function updateShrineTime() {
   const mins = Math.floor(elapsed / 60);
   const secs = Math.floor(elapsed % 60).toString().padStart(2, '0');
   shrineTime.textContent = `${mins}:${secs}`;
-  if (elapsed >= 300) shrineSection.classList.add('warning');
+  if (elapsed >= shrineBonusLimit) {
+    shrineSection.classList.remove('warning');
+    shrineSection.classList.add('nobonus');
+  } else if (elapsed >= shrineBonusLimit * 0.75) {
+    shrineSection.classList.add('warning');
+  }
 }
 
 // ── Level Up ─────────────────────────────────────────────────
@@ -211,14 +218,15 @@ function animateTeleportUse() {
 // ── Socket Events ─────────────────────────────────────────────
 socket.on('state:full', renderState);
 
-socket.on('xp:gained', ({ multiplied, streakMultiplier, source }) => {
+socket.on('xp:gained', ({ multiplied, streakMultiplier, source, xp, xpToNextLevel, level }) => {
   spawnXpFloat(multiplied, streakMultiplier);
   sounds.xp();
   if (source && source.startsWith('kill:') && streakSection.classList.contains('visible')) {
     streakXp += multiplied;
     countUpStreakXp(streakXp);
   }
-  fetch('/api/state').then(r => r.json()).then(s => updateXpBar(s.xp, s.xpToNextLevel));
+  updateXpBar(xp, xpToNextLevel);
+  levelNum.textContent = level;
 });
 
 socket.on('level:up', ({ newLevel }) => {
@@ -240,7 +248,11 @@ socket.on('streak:reset', () => {
   stopStreakTimer();
 });
 
-socket.on('shrine:start', ({ startedAt }) => { startShrineDisplay(startedAt); sounds.shrineStart(); });
+socket.on('shrine:start', ({ startedAt, bonusTimeLimit }) => {
+  if (bonusTimeLimit) shrineBonusLimit = bonusTimeLimit;
+  startShrineDisplay(startedAt);
+  sounds.shrineStart();
+});
 socket.on('shrine:end',   ()               => { stopShrineDisplay(); sounds.shrineEnd(); });
 
 socket.on('ticket:granted', ({ tickets }) => { ticketsCount.textContent = tickets; });

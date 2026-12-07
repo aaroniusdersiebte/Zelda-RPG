@@ -377,7 +377,7 @@
       .then(r => r.json())
       .then(data => {
         if (data.region) {
-          regions.push(data.region);
+          if (!regions.find(r => r.id === data.region.id)) regions.push(data.region);
           if (data.conquestState) conquestState = data.conquestState;
           render();
           updateRegionList();
@@ -664,9 +664,11 @@
       updateActiveLabel();
     });
 
-    socket.on('conquest:regionCreated', (region) => {
+    socket.on('conquest:regionCreated', ({ region, runState }) => {
       if (!regions.find(r => r.id === region.id)) regions.push(region);
+      if (runState) conquestState.regions[region.id] = runState;
       render();
+      updateConquestPanel();
       updateRegionList();
     });
 

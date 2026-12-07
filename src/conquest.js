@@ -30,9 +30,14 @@ let regions = loadRegions();
 let conquestRunState = {}; // { [regionId]: { roll, progress, conquered } }
 let activeRegionId = null;
 let emitFn = null;
+let onConqueredFn = null; // gameState vergibt darüber die Conquest-XP
 
 function setEmitter(fn) {
   emitFn = fn;
+}
+
+function setOnConquered(fn) {
+  onConqueredFn = fn;
 }
 
 function emit(event, data) {
@@ -169,7 +174,7 @@ function createRegion(name, centerX, centerZ) {
     conquered: false
   };
 
-  emit('conquest:regionCreated', region);
+  emit('conquest:regionCreated', { region, runState: conquestRunState[region.id] });
   return region;
 }
 
@@ -227,6 +232,7 @@ function checkConquered(regionId) {
       name: regions.find(r => r.id === regionId)?.name,
       xpBonus: CONQUEST_XP
     });
+    if (onConqueredFn) onConqueredFn(CONQUEST_XP);
     return true;
   }
   return false;
@@ -308,6 +314,7 @@ function getTowers() {
 
 module.exports = {
   setEmitter,
+  setOnConquered,
   onRunReset,
   getConquestRunState,
   loadConquestRunState,

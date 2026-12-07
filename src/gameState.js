@@ -69,6 +69,9 @@ function setEmitter(fn) {
   conquest.setEmitter(fn);
 }
 
+// Conquest-XP: egal welcher Schritt (Kill, Korok, Turm, Schrein) das Gebiet erobert
+conquest.setOnConquered((xpBonus) => addXpRaw(xpBonus, 'conquest'));
+
 function emit(event, data) {
   if (emitFn) emitFn(event, data);
 }
@@ -87,6 +90,7 @@ function getPublicState() {
     streakLabel: streakInfo.label,
     shrineActive: state.shrineActive,
     shrineStartedAt: state.shrineStartedAt,
+    shrineBonusTimeLimit: SHRINE_BONUS_TIME_LIMIT,
     teleportTickets: state.teleportTickets,
     ownedUpgrades: state.ownedUpgrades,
     pendingLevelUpChoices: state.pendingLevelUpChoices,
@@ -101,68 +105,53 @@ function getPublicState() {
   };
 }
 
-function addXp(amount, source) {
-  const multiplied = Math.round(amount * getStreakInfo(state.streak).multiplier);
+// Gemeinsame XP-Vergabe: Level-Ups zuerst auflösen, dann EIN xp:gained mit Endstand
+// (Clients brauchen kein fetch('/api/state') mehr → keine Race Conditions).
+function gainXp(amount, multiplier, source) {
+  const multiplied = Math.round(amount * multiplier);
   state.xp += multiplied;
   state.totalXpEarned += multiplied;
+
+  while (state.xp >= state.xpToNextLevel) {
+    state.xp -= state.xpToNextLevel;
+    state.level += 1;
+    state.xpToNextLevel = xpForLevel(state.level);
+    state.teleportTickets += 1;
+
+    const choices = getLevelUpChoices(state.ownedUpgrades);
+    state.pendingLevelUpChoices = choices;
+
+    emit('level:up', {
+      newLevel: state.level,
+      choices,
+      teleportTickets: state.teleportTickets
+    });
+    emit('ticket:granted', { tickets: state.teleportTickets, delta: 1 });
+  }
 
   emit('xp:gained', {
     amount,
     multiplied,
     source,
     streak: state.streak,
-    streakMultiplier: getStreakInfo(state.streak).multiplier
+    streakMultiplier: multiplier,
+    xp: state.xp,
+    xpToNextLevel: state.xpToNextLevel,
+    level: state.level,
+    totalXpEarned: state.totalXpEarned
   });
 
   persistence.save(state, conquest.getConquestRunState());
-
-  // Check level up (may happen multiple times)
-  while (state.xp >= state.xpToNextLevel) {
-    state.xp -= state.xpToNextLevel;
-    state.level += 1;
-    state.xpToNextLevel = xpForLevel(state.level);
-    state.teleportTickets += 1;
-
-    const choices = getLevelUpChoices(state.ownedUpgrades);
-    state.pendingLevelUpChoices = choices;
-
-    emit('level:up', {
-      newLevel: state.level,
-      choices,
-      teleportTickets: state.teleportTickets
-    });
-    emit('ticket:granted', { tickets: state.teleportTickets, delta: 1 });
-    persistence.save(state, conquest.getConquestRunState());
-  }
-
   return multiplied;
 }
 
+function addXp(amount, source) {
+  return gainXp(amount, getStreakInfo(state.streak).multiplier, source);
+}
+
 function addXpRaw(amount, source) {
-  // No streak multiplier (shrine, krog, quest, cook)
-  state.xp += amount;
-  state.totalXpEarned += amount;
-
-  emit('xp:gained', { amount, multiplied: amount, source, streakMultiplier: 1 });
-  persistence.save(state, conquest.getConquestRunState());
-
-  while (state.xp >= state.xpToNextLevel) {
-    state.xp -= state.xpToNextLevel;
-    state.level += 1;
-    state.xpToNextLevel = xpForLevel(state.level);
-    state.teleportTickets += 1;
-
-    const choices = getLevelUpChoices(state.ownedUpgrades);
-    state.pendingLevelUpChoices = choices;
-
-    emit('level:up', {
-      newLevel: state.level,
-      choices,
-      teleportTickets: state.teleportTickets
-    });
-    emit('ticket:granted', { tickets: state.teleportTickets, delta: 1 });
-    persistence.save(state, conquest.getConquestRunState());
-  }
+  // No streak multiplier (shrine, krog, quest, cook, conquest)
+  return gainXp(amount, 1, source);
 }
 
 function resetStreakTimer() {
@@ -172,7 +161,6 @@ function resetStreakTimer() {
     state.streak = 0;
     state.streakTimerHandle = null;
     emit('streak:reset', { previousStreak: prev });
-    emit('streak:update', { streak: 0, multiplier: 1.0, label: '' });
   }, 60000);
 }
 
@@ -192,7 +180,8 @@ function recordKill(tier) {
   emit('streak:update', {
     streak: state.streak,
     multiplier: streakInfo.multiplier,
-    label: streakInfo.label
+    label: streakInfo.label,
+    totalKills: Object.values(state.kills).reduce((a, b) => a + b, 0)
   });
 
   const xpEarned = addXp(ENEMY_XP[tier], `kill:${tier}`);
@@ -230,7 +219,7 @@ function startShrine() {
   if (state.shrineActive) return null;
   state.shrineActive = true;
   state.shrineStartedAt = Date.now();
-  emit('shrine:start', { startedAt: state.shrineStartedAt });
+  emit('shrine:start', { startedAt: state.shrineStartedAt, bonusTimeLimit: SHRINE_BONUS_TIME_LIMIT });
   persistence.save(state, conquest.getConquestRunState());
   return { startedAt: state.shrineStartedAt };
 }
@@ -251,12 +240,17 @@ function endShrine() {
 }
 
 function triggerGameOver() {
-  // Reset XP progress (keep level)
+  // Reset XP progress (keep level) + Streak beenden
   state.xp = 0;
+  if (state.streakTimerHandle) clearTimeout(state.streakTimerHandle);
+  state.streakTimerHandle = null;
+  const prevStreak = state.streak;
+  state.streak = 0;
+  if (prevStreak > 0) emit('streak:reset', { previousStreak: prevStreak, reason: 'gameover' });
   const choices = getGameOverChoices(state.ownedUpgrades);
   state.pendingGameOverChoices = choices;
   persistence.save(state, conquest.getConquestRunState());
-  emit('gameover:start', { choices, xpReset: true });
+  emit('gameover:start', { choices, xpReset: true, xpToNextLevel: state.xpToNextLevel });
   return { choices };
 }
 
@@ -297,10 +291,6 @@ function useTicket() {
   emit('ticket:used', { tickets: state.teleportTickets });
   persistence.save(state, conquest.getConquestRunState());
   return { tickets: state.teleportTickets };
-}
-
-function awardConquestXp(amount) {
-  addXpRaw(amount, 'conquest');
 }
 
 function resetRun() {
@@ -347,6 +337,5 @@ module.exports = {
   chooseLevelUpUpgrade,
   chooseGameOverRemoval,
   useTicket,
-  resetRun,
-  awardConquestXp
+  resetRun
 };

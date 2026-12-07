@@ -194,6 +194,10 @@ body {
   text-shadow: 0 0 14px rgba(255,80,32,0.5);
   animation: shrineWarnBlink 0.85s ease-in-out infinite;
 }
+#shrine-section.nobonus #shrine-time {
+  color: rgba(200,200,210,0.55);
+  text-shadow: none;
+}
 @keyframes shrineWarnBlink {
   0%,100% { opacity: 1; }
   50%      { opacity: 0.55; }

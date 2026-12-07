@@ -54,6 +54,17 @@ html, body {
 }
 #btn-reset:hover { background: rgba(224,64,64,0.1); color: var(--red); border-color: var(--red); }
 
+#window-controls { display: flex; gap: 2px; margin-left: 12px; -webkit-app-region: no-drag; }
+.win-btn {
+  -webkit-app-region: no-drag;
+  width: 40px; height: 32px;
+  background: none; border: none; border-radius: 4px;
+  color: var(--muted); font-size: 16px; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.win-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.win-btn.win-close:hover { background: #c42b1c; color: #fff; }
+
 /* ── Main Layout ───────────────────────────────────────────── */
 #app {
   flex: 1;
@@ -243,6 +254,8 @@ html, body {
 #shrine-label { font-size: 15px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
 #shrine-time { font-size: 42px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
 #shrine-display.warning #shrine-time { color: #ff5020; }
+#shrine-display.nobonus { border-color: var(--border); animation: none; }
+#shrine-display.nobonus #shrine-time { color: var(--muted); }
 #shrine-status { font-size: 16px; color: var(--muted); }
 
 #tickets-display {

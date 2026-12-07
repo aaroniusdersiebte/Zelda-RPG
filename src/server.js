@@ -115,20 +115,17 @@ function startServer(port) {
       if (!name || centerX === undefined || centerZ === undefined)
         return res.status(400).json({ error: 'name, centerX, centerZ required' });
       const region = conquest.createRegion(name, Number(centerX), Number(centerZ));
-      io.emit('conquest:regionCreated', region);
       res.json({ region, conquestState: conquest.getState() });
     });
 
     app.put('/api/regions/:id', (req, res) => {
       const region = conquest.updateRegion(req.params.id, req.body);
       if (!region) return res.status(404).json({ error: 'Region not found' });
-      io.emit('conquest:regionUpdated', region);
       res.json({ region });
     });
 
     app.delete('/api/regions/:id', (req, res) => {
       conquest.deleteRegion(req.params.id);
-      io.emit('conquest:regionDeleted', { regionId: req.params.id });
       res.json({ ok: true });
     });
 
@@ -137,23 +134,17 @@ function startServer(port) {
     app.post('/api/conquest/activate/:id', (req, res) => {
       const state = conquest.activateRegion(req.params.id);
       if (!state) return res.status(404).json({ error: 'Region not found' });
-      io.emit('conquest:activated', { regionId: req.params.id, roll: state.roll, progress: state.progress });
       res.json({ conquestState: conquest.getState() });
     });
 
     app.post('/api/conquest/deactivate', (req, res) => {
       conquest.deactivateRegion();
-      io.emit('conquest:deactivated', {});
       res.json({ conquestState: conquest.getState() });
     });
 
     app.post('/api/conquest/shrine/:shrineId', (req, res) => {
       const result = conquest.completeShrineDirect(req.params.shrineId);
       if (!result) return res.status(400).json({ error: 'Shrine not completable (not in active region or already done)' });
-      if (result.xpBonus > 0) {
-        // Award conquest XP
-        gameState.awardConquestXp(result.xpBonus);
-      }
       res.json({ result, conquestState: conquest.getState() });
     });
 
