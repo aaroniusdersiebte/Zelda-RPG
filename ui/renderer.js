@@ -21,6 +21,7 @@ const gameoverModal  = document.getElementById('gameover-modal');
 const gameoverCards  = document.getElementById('gameover-cards');
 const gameoverFlash  = document.getElementById('gameover-flash');
 const btnReset       = document.getElementById('btn-reset');
+const btnSummary     = document.getElementById('btn-summary');
 
 // Stats
 const statKills   = document.getElementById('stat-kills');
@@ -30,6 +31,7 @@ const statQuests  = document.getElementById('stat-quests');
 const statCooks   = document.getElementById('stat-cooks');
 const statShrines = document.getElementById('stat-shrines');
 const statTotalXp = document.getElementById('stat-total-xp');
+const statBestStreak = document.getElementById('stat-best-streak');
 
 let shrineInterval = null;
 let shrineStartedAt = null;
@@ -54,6 +56,7 @@ function renderState(s) {
   statCooks.textContent = s.cookSuccesses;
   statShrines.textContent = s.shrinesCompleted;
   statTotalXp.textContent = s.totalXpEarned;
+  statBestStreak.textContent = s.bestStreak || 0;
 
   if (s.shrineBonusTimeLimit) shrineBonusLimit = s.shrineBonusTimeLimit;
   if (s.shrineActive && !shrineInterval) {
@@ -269,6 +272,14 @@ btnReset.addEventListener('click', () => {
   fetch('/api/run/reset', { method: 'POST' }).then(r => r.json()).then(d => renderState(d.state));
 });
 
+// ── F1: Endscreen im Overlay ein-/ausblenden ─────────────────
+btnSummary.addEventListener('click', () => {
+  fetch('/api/summary/toggle', { method: 'POST' });
+});
+socket.on('run:summary', () => btnSummary.classList.add('active'));
+socket.on('run:summaryHide', () => btnSummary.classList.remove('active'));
+socket.on('disconnect', () => btnSummary.classList.remove('active'));
+
 // ── Fenster-Buttons (nur in Electron vorhanden) ───────────────
 if (window.windowControls) {
   document.getElementById('win-min').addEventListener('click', () => window.windowControls.minimize());
@@ -306,9 +317,10 @@ socket.on('level:up', ({ newLevel, choices }) => {
   }
 });
 
-socket.on('streak:update', ({ streak, multiplier, label, totalKills }) => {
+socket.on('streak:update', ({ streak, multiplier, label, totalKills, bestStreak }) => {
   renderStreak(streak, multiplier, label);
   if (totalKills !== undefined) statKills.textContent = totalKills;
+  if (bestStreak !== undefined) statBestStreak.textContent = bestStreak;
   window.sfx?.streakUp(streak);
 });
 

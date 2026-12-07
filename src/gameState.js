@@ -2,6 +2,7 @@ const { v4: uuidv4 } = require('uuid');
 const { getLevelUpChoices, getGameOverChoices } = require('./upgrades');
 const persistence = require('./persistence');
 const conquest = require('./conquest');
+const history = require('./history');
 
 // XP per enemy tier
 const ENEMY_XP = { klein: 10, normal: 25, stark: 50, miniboss: 150, boss: 400 };
@@ -44,6 +45,7 @@ function freshState() {
     xpToNextLevel: xpForLevel(1),
     totalXpEarned: 0,
     streak: 0,
+    bestStreak: 0,
     lastKillAt: null,
     streakTimerHandle: null, // in-memory only
     shrineActive: false,
@@ -88,6 +90,7 @@ function getPublicState() {
     streak: state.streak,
     streakMultiplier: streakInfo.multiplier,
     streakLabel: streakInfo.label,
+    bestStreak: state.bestStreak,
     shrineActive: state.shrineActive,
     shrineStartedAt: state.shrineStartedAt,
     shrineBonusTimeLimit: SHRINE_BONUS_TIME_LIMIT,
@@ -173,6 +176,7 @@ function recordKill(tier) {
   // Boss = +3 streak tiers (add 3 to streak count, capped at a sensible max)
   const streakBonus = tier === 'boss' ? 3 : 1;
   state.streak += streakBonus;
+  if (state.streak > state.bestStreak) state.bestStreak = state.streak;
   state.lastKillAt = Date.now();
   resetStreakTimer();
 
@@ -181,6 +185,7 @@ function recordKill(tier) {
     streak: state.streak,
     multiplier: streakInfo.multiplier,
     label: streakInfo.label,
+    bestStreak: state.bestStreak,
     totalKills: Object.values(state.kills).reduce((a, b) => a + b, 0)
   });
 
@@ -293,13 +298,72 @@ function useTicket() {
   return { tickets: state.teleportTickets };
 }
 
+// --- F1/F2: Run-Zusammenfassung & Endscreen ---
+
+let summaryShown = null; // in-memory: aktuell im Overlay angezeigter Endscreen (für Reconnect)
+
+function buildSummary() {
+  const cqState = conquest.getConquestRunState() || {};
+  const names = {};
+  conquest.getRegions().forEach(r => { names[r.id] = r.name; });
+  const conqueredNames = Object.entries(cqState)
+    .filter(([, rs]) => rs && rs.conquered)
+    .map(([id]) => names[id] || 'Gebiet');
+  const endedAt = Date.now();
+  return {
+    runId: state.runId,
+    startedAt: state.startedAt,
+    endedAt,
+    durationSec: Math.max(0, Math.floor((endedAt - state.startedAt) / 1000)),
+    level: state.level,
+    totalXpEarned: state.totalXpEarned,
+    kills: { ...state.kills },
+    totalKills: Object.values(state.kills).reduce((a, b) => a + b, 0),
+    bestStreak: state.bestStreak,
+    shrines: state.shrinesCompleted,
+    conqueredCount: conqueredNames.length,
+    conqueredNames,
+    chestsOpened: state.chestsOpened,
+    krogsFound: state.krogsFound,
+    questsCompleted: state.questsCompleted,
+    upgrades: [...state.ownedUpgrades]
+  };
+}
+
+function showSummary(info) {
+  summaryShown = info;
+  emit('run:summary', info);
+}
+
+function hideSummary() {
+  if (!summaryShown) return false;
+  summaryShown = null;
+  emit('run:summaryHide', {});
+  return true;
+}
+
+// UI-Button: Endscreen des laufenden Runs zeigen bzw. wieder ausblenden
+function toggleSummary() {
+  if (hideSummary()) return { shown: false };
+  showSummary(history.describe(buildSummary(), false));
+  return { shown: true };
+}
+
+function getSummaryShown() {
+  return summaryShown;
+}
+
 function resetRun() {
   if (state.streakTimerHandle) clearTimeout(state.streakTimerHandle);
+  const info = history.archive(buildSummary());
   state = freshState();
   conquest.onRunReset();
   persistence.save(state, conquest.getConquestRunState());
   emit('run:reset', { newRunId: state.runId });
   emit('state:full', getPublicState());
+  // Endscreen des beendeten Runs zeigen (nur wenn im Run etwas passiert ist)
+  if (info.summary.totalXpEarned > 0) showSummary(info);
+  else hideSummary();
 }
 
 function loadSavedState() {
@@ -337,5 +401,8 @@ module.exports = {
   chooseLevelUpUpgrade,
   chooseGameOverRemoval,
   useTicket,
-  resetRun
+  resetRun,
+  toggleSummary,
+  hideSummary,
+  getSummaryShown
 };

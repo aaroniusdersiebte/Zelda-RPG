@@ -72,6 +72,8 @@ const sounds = {
   shrineEnd:  () => { const t = audio().currentTime; tone(523.25,t,0.20,0.22); tone(659.25,t+0.13,0.20,0.22); tone(783.99,t+0.26,0.34,0.22); },
   teleport:   () => { const t = audio().currentTime; tone(1200,t,0.08,0.15); tone(900,t+0.07,0.14,0.12); },
   conquered:  () => { const t = audio().currentTime; [392,523.25,659.25,783.99,1046.5].forEach((f,i) => tone(f, t+i*0.13, i === 4 ? 0.8 : 0.3, 0.24, 'triangle')); },
+  summary:    () => { const t = audio().currentTime; [392,493.88,587.33,783.99].forEach((f,i) => tone(f, t+i*0.16, i === 3 ? 1.0 : 0.35, 0.2, 'triangle')); },
+  record:     () => { const t = audio().currentTime; [1046.5,1318.5,1568].forEach((f,i) => tone(f, t+i*0.08, 0.25, 0.14)); },
   shatter:    () => { const t = audio().currentTime; [1800,1400,2200,1100].forEach((f,i) => tone(f, t+i*0.03, 0.18, 0.08, 'square')); tone(90, t, 0.5, 0.2, 'sawtooth'); }
 };
 
@@ -478,6 +480,85 @@ function showConqueredBanner(name, xpBonus) {
   sounds.conquered();
 }
 
+// ── F1: Run-Zusammenfassung (Endscreen) ──────────────────────
+const summaryEl = $('summary');
+const TIER_NAMES = { klein: 'Klein', normal: 'Normal', stark: 'Stark', miniboss: 'Miniboss', boss: 'Boss' };
+
+function fmtDuration(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+}
+
+function recBadge(el, key, value, newRecords, records) {
+  el.className = 'sum-rec';
+  if (newRecords.includes(key)) { el.classList.add('new'); el.textContent = 'Neuer Rekord!'; }
+  else if (records[key] > 0 && records[key] > value) el.textContent = `Rekord: ${records[key]}`;
+  else el.textContent = '';
+}
+
+function showSummary({ summary: s, final, newRecords = [], records = {}, runCount = 0, quiet = false }) {
+  $('sum-kicker').textContent = final ? (runCount > 0 ? `Run #${runCount}` : '') : 'Zwischenstand';
+  $('sum-title').textContent = final ? 'Run beendet' : 'Run-Zusammenfassung';
+  $('sum-level-num').textContent = s.level;
+  recBadge($('sum-rec-level'), 'level', s.level, newRecords, records);
+
+  const killDetail = Object.entries(s.kills || {})
+    .filter(([, n]) => n > 0)
+    .map(([t, n]) => `${n} ${TIER_NAMES[t] || t}`).join(' · ');
+
+  const stats = [
+    { key: 'totalKills',     ico: 'sword',     label: 'Kills',       value: s.totalKills, detail: killDetail },
+    { key: 'bestStreak',     ico: 'flame',     label: 'Beste Streak', value: s.bestStreak },
+    { key: 'shrines',        ico: 'shrine',    label: 'Schreine',    value: s.shrines },
+    { key: 'conqueredCount', ico: 'crown',     label: 'Gebiete',     value: s.conqueredCount },
+    { key: null,             ico: 'hourglass', label: 'Laufzeit',    value: fmtDuration(s.durationSec || 0) },
+    { key: null,             ico: 'trophy',    label: 'Gesamt-XP',   value: s.totalXpEarned }
+  ];
+
+  const grid = $('sum-grid');
+  grid.innerHTML = '';
+  stats.forEach((st, i) => {
+    const box = document.createElement('div');
+    box.className = 'sum-stat';
+    box.style.animationDelay = (250 + i * 110) + 'ms';
+    box.innerHTML = `<div class="sum-label">${icon(st.ico)}<span></span></div>
+      <div class="sum-value"></div><div class="sum-detail"></div><i class="sum-rec"></i>`;
+    box.querySelector('.sum-label span').textContent = st.label;
+    box.querySelector('.sum-value').textContent = st.value;
+    box.querySelector('.sum-detail').textContent = st.detail || '';
+    if (st.key) {
+      recBadge(box.querySelector('.sum-rec'), st.key, st.value, newRecords, records);
+      if (newRecords.includes(st.key)) box.classList.add('record');
+    }
+    grid.appendChild(box);
+  });
+
+  const regions = $('sum-regions');
+  regions.innerHTML = '';
+  if (s.conqueredNames && s.conqueredNames.length) {
+    regions.append('Erobert: ');
+    s.conqueredNames.forEach((n, i) => {
+      if (i) regions.append(' · ');
+      const b = document.createElement('b');
+      b.textContent = n;
+      regions.appendChild(b);
+    });
+  }
+
+  const wasOn = summaryEl.classList.contains('on');
+  summaryEl.classList.remove('on');
+  void summaryEl.offsetWidth;
+  summaryEl.classList.add('on');
+  if (!wasOn && !quiet) {
+    sounds.summary();
+    if (newRecords.length) setTimeout(sounds.record, 1100);
+  }
+}
+
+function hideSummary() {
+  summaryEl.classList.remove('on');
+}
+
 // ── Teleport ─────────────────────────────────────────────────
 function animateTeleportUse() {
   restart(teleportFlash, 'active');
@@ -566,6 +647,9 @@ socket.on('run:reset', () => {
   setBarInstant(0);
   // state:full folgt direkt danach
 });
+
+socket.on('run:summary', showSummary);
+socket.on('run:summaryHide', hideSummary);
 
 // Conquest
 socket.on('conquest:activated', ({ regionId, roll, progress }) => {

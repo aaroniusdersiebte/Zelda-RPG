@@ -20,6 +20,7 @@
     leaf:      line('<path d="M5 20c0-9 5-15 15-16-1 10-7 15-15 16z"/><path d="M5 20 14 11"/>'),
     hourglass: line('<path d="M6 3h12M6 21h12"/><path d="M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>'),
     check:     line('<path d="m5 12.5 4.5 4.5L19 7"/>'),
+    trophy:    line('<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>'),
     crown:     line('<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>'),
     broken:    line('<path d="M12 3 9 9l4 3-3 9"/>'),
 

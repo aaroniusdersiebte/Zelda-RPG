@@ -4,6 +4,7 @@ const { Server } = require('socket.io');
 const path = require('path');
 const gameState = require('./gameState');
 const conquest = require('./conquest');
+const history = require('./history');
 
 function startServer(port) {
   return new Promise((resolve) => {
@@ -29,6 +30,8 @@ function startServer(port) {
     // Socket.io: send full state on connect
     io.on('connection', (socket) => {
       socket.emit('state:full', gameState.getPublicState());
+      const summary = gameState.getSummaryShown();
+      if (summary) socket.emit('run:summary', { ...summary, quiet: true });
     });
 
     // --- API Routes ---
@@ -98,6 +101,20 @@ function startServer(port) {
     app.post('/api/run/reset', (req, res) => {
       gameState.resetRun();
       res.json({ state: gameState.getPublicState() });
+    });
+
+    // F1: Endscreen ein-/ausblenden, F2: Historie
+    app.post('/api/summary/toggle', (req, res) => {
+      res.json(gameState.toggleSummary());
+    });
+
+    app.post('/api/summary/hide', (req, res) => {
+      gameState.hideSummary();
+      res.json({ shown: false });
+    });
+
+    app.get('/api/history', (req, res) => {
+      res.json(history.getHistory());
     });
 
     app.get('/api/state', (req, res) => {
