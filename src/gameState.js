@@ -72,7 +72,7 @@ function setEmitter(fn) {
 }
 
 // Conquest-XP: egal welcher Schritt (Kill, Korok, Turm, Schrein) das Gebiet erobert
-conquest.setOnConquered((xpBonus) => addXpRaw(xpBonus, 'conquest'));
+conquest.setOnConquered((xpBonus) => applyXp(xpBonus, 'conquest'));
 
 function emit(event, data) {
   if (emitFn) emitFn(event, data);
@@ -110,7 +110,9 @@ function getPublicState() {
 
 // Gemeinsame XP-Vergabe: Level-Ups zuerst auflösen, dann EIN xp:gained mit Endstand
 // (Clients brauchen kein fetch('/api/state') mehr → keine Race Conditions).
-function gainXp(amount, multiplier, source) {
+// useMultiplier=false: ohne Streak-Multiplikator (Schrein, Korok, Quest, Kochen, Truhe, Conquest)
+function applyXp(amount, source, useMultiplier = false) {
+  const multiplier = useMultiplier ? getStreakInfo(state.streak).multiplier : 1;
   const multiplied = Math.round(amount * multiplier);
   state.xp += multiplied;
   state.totalXpEarned += multiplied;
@@ -148,15 +150,6 @@ function gainXp(amount, multiplier, source) {
   return multiplied;
 }
 
-function addXp(amount, source) {
-  return gainXp(amount, getStreakInfo(state.streak).multiplier, source);
-}
-
-function addXpRaw(amount, source) {
-  // No streak multiplier (shrine, krog, quest, cook, conquest)
-  return gainXp(amount, 1, source);
-}
-
 function resetStreakTimer() {
   if (state.streakTimerHandle) clearTimeout(state.streakTimerHandle);
   state.streakTimerHandle = setTimeout(() => {
@@ -189,7 +182,7 @@ function recordKill(tier) {
     totalKills: Object.values(state.kills).reduce((a, b) => a + b, 0)
   });
 
-  const xpEarned = addXp(ENEMY_XP[tier], `kill:${tier}`);
+  const xpEarned = applyXp(ENEMY_XP[tier], `kill:${tier}`, true);
   conquest.trackKill(tier);
   return { xpEarned, streak: state.streak, multiplier: streakInfo.multiplier };
 }
@@ -197,26 +190,26 @@ function recordKill(tier) {
 function recordChest(type) {
   if (!CHEST_XP[type]) return null;
   state.chestsOpened += 1;
-  addXpRaw(CHEST_XP[type], `chest:${type}`);
+  applyXp(CHEST_XP[type], `chest:${type}`);
   return { xpEarned: CHEST_XP[type] };
 }
 
 function recordKrog() {
   state.krogsFound += 1;
-  addXpRaw(KROG_XP, 'krog');
+  applyXp(KROG_XP, 'krog');
   conquest.trackKrog();
   return { xpEarned: KROG_XP };
 }
 
 function recordQuest() {
   state.questsCompleted += 1;
-  addXpRaw(QUEST_XP, 'quest');
+  applyXp(QUEST_XP, 'quest');
   return { xpEarned: QUEST_XP };
 }
 
 function recordCook() {
   state.cookSuccesses += 1;
-  addXpRaw(COOK_XP, 'cook');
+  applyXp(COOK_XP, 'cook');
   return { xpEarned: COOK_XP };
 }
 
@@ -239,7 +232,7 @@ function endShrine() {
   state.shrineStartedAt = null;
   state.shrinesCompleted += 1;
 
-  addXpRaw(totalXp, 'shrine');
+  applyXp(totalXp, 'shrine');
   emit('shrine:end', { elapsedSeconds, bonusXp, totalXp });
   return { elapsedSeconds, bonusXp, totalXp };
 }

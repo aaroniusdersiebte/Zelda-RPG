@@ -1,32 +1,34 @@
 {
   "runId": "2a8589f5-8892-47a3-9e6d-7cc8c152fd22",
   "startedAt": 1775646381772,
-  "level": 2,
-  "xp": 18,
-  "xpToNextLevel": 120,
-  "totalXpEarned": 118,
-  "streak": 6,
-  "lastKillAt": 1775646430393,
+  "level": 5,
+  "xp": 0,
+  "xpToNextLevel": 207,
+  "totalXpEarned": 536,
+  "streak": 7,
+  "lastKillAt": 1775646759121,
   "shrineActive": false,
   "shrineStartedAt": null,
-  "teleportTickets": 1,
+  "teleportTickets": 4,
   "ownedUpgrades": [
-    "zeitumkehr"
+    "zeitumkehr",
+    "ruestung-hose",
+    "shield-fuse"
   ],
   "kills": {
-    "klein": 5,
+    "klein": 11,
     "normal": 1,
-    "stark": 0,
+    "stark": 1,
     "miniboss": 0,
     "boss": 0
   },
-  "chestsOpened": 0,
+  "chestsOpened": 1,
   "krogsFound": 0,
   "questsCompleted": 0,
   "cookSuccesses": 0,
-  "shrinesCompleted": 0,
+  "shrinesCompleted": 1,
   "conquest": {
-    "activeRegionId": "f24f0196-1219-4155-82ac-cc30d1b7449b",
+    "activeRegionId": "40aabc7d-8ece-42a2-b126-36bd8213ed40",
     "regions": {
       "f24f0196-1219-4155-82ac-cc30d1b7449b": {
         "roll": {
@@ -77,9 +79,9 @@
         "progress": {
           "shrinesDone": [],
           "killsDone": {
-            "klein": 0,
+            "klein": 6,
             "normal": 0,
-            "stark": 0
+            "stark": 1
           },
           "towerDone": false,
           "koroksDone": 0
