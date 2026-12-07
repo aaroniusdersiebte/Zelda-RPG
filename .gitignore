@@ -34,3 +34,7 @@ ghflow.bat
 PROJECT_MAP.md
 CLAUDE.md
 GEMINI.md
+
+# Laufzeitdaten (T2) – regions.json bleibt versioniert
+data/run.json
+data/history.json
